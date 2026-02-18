@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Vanilla JS Kanban (Offline)</title>
+  <style>
+    :root { --bg:#0b1220; --panel:#121b2e; --muted:#93a4c7; --text:#e8eeff; --line:#243152; --accent:#7aa2ff; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: radial-gradient(1200px 600px at 10% 0%, #152243 0%, var(--bg) 60%);
+      color: var(--text);
+    }
+    header {
+      padding: 22px 18px; max-width: 1100px; margin: 0 auto;
+      display: flex; gap: 14px; align-items: center; justify-content: space-between;
+    }
+    .brand h1 { margin: 0; font-size: 18px; letter-spacing: .2px; }
+    .brand p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+    .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    input, select, button, textarea {
+      font: inherit; color: var(--text);
+      border: 1px solid var(--line);
+      background: rgba(18,27,46,.9);
+      border-radius: 10px;
+      padding: 10px 12px;
+      outline: none;
+    }
+    input::placeholder, textarea::placeholder { color: #7f91b8; }
+    button {
+      cursor: pointer; border-color: transparent;
+      background: linear-gradient(135deg, rgba(122,162,255,.95), rgba(122,162,255,.55));
+      color: #07102a;
+      font-weight: 700;
+    }
+    button.secondary {
+      background: transparent; border-color: var(--line); color: var(--text); font-weight: 600;
+    }
+
+    main { max-width: 1100px; margin: 0 auto; padding: 0 18px 24px; }
+    .board {
+      display: grid; gap: 14px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .col {
+      background: rgba(18,27,46,.78);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      min-height: 420px;
+      display: flex; flex-direction: column;
+      overflow: hidden;
+    }
+    .col header {
+      padding: 12px 12px 10px;
+      border-bottom: 1px solid var(--line);
+      margin: 0;
+      display:flex; align-items:center; justify-content:space-between;
+    }
+    .col h2 { margin: 0; font-size: 14px; letter-spacing: .3px; }
+    .badge { font-size: 12px; color: var(--muted); border: 1px solid var(--line); padding: 2px 8px; border-radius: 999px; }
+    .dropzone {
+      padding: 12px;
+      display: flex; flex-direction: column; gap: 10px;
+      flex: 1;
+    }
+    .dropzone.over { outline: 2px dashed rgba(122,162,255,.8); outline-offset: -6px; background: rgba(122,162,255,.08); }
+
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 10px 8px;
+      background: rgba(11,18,32,.55);
+      cursor: grab;
+    }
+    .card:active { cursor: grabbing; }
+    .card-top { display:flex; justify-content:space-between; gap: 10px; align-items:flex-start; }
+    .title { margin: 0; font-size: 14px; line-height: 1.2; }
+    .meta { margin-top: 8px; display:flex; gap: 8px; flex-wrap: wrap; }
+    .pill {
+      font-size: 11px; color: var(--muted);
+      border: 1px solid var(--line);
+      padding: 2px 8px; border-radius: 999px;
+    }
+    .pill.prio-high { border-color: rgba(255,120,120,.55); color: #ffb1b1; }
+    .pill.prio-med { border-color: rgba(255,220,120,.5); color: #ffe2a8; }
+    .pill.prio-low { border-color: rgba(130,255,180,.45); color: #baffd2; }
+    .actions { display:flex; gap: 8px; }
+    .icon-btn {
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--text);
+      padding: 6px 8px;
+      border-radius: 10px;
+      font-weight: 700;
+    }
+
+    /* Modal */
+    .backdrop {
+      position: fixed; inset: 0; display:none;
+      background: rgba(0,0,0,.55);
+      align-items: center; justify-content: center;
+      padding: 18px;
+    }
+    .backdrop.open { display:flex; }
+    .modal {
+      width: min(640px, 100%);
+      background: rgba(18,27,46,.98);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 14px;
+    }
+    .modal h3 { margin: 0 0 10px; font-size: 16px; }
+    .grid { display:grid; grid-template-columns: 1fr 160px; gap: 10px; }
+    textarea { min-height: 90px; resize: vertical; }
+    .row { display:flex; gap: 10px; justify-content:flex-end; margin-top: 12px; }
+
+    @media (max-width: 900px) {
+      .board { grid-template-columns: 1fr; }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Offline Kanban — Vanilla JS</h1>
+      <p>Drag cards between columns. Saved to LocalStorage.</p>
+    </div>
+    <div class="toolbar">
+      <input id="search" placeholder="Search cards…" autocomplete="off" />
+      <select id="filterPrio" aria-label="Filter priority">
+        <option value="">All priorities</option>
+        <option value="low">Low</option>
+        <option value="med">Medium</option>
+        <option value="high">High</option>
+      </select>
+      <button id="newCardBtn">+ New Card</button>
+      <button id="resetBtn" class="secondary" title="Clears LocalStorage">Reset</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="board" aria-label="Kanban board">
+      <div class="col" data-col="todo">
+        <header>
+          <h2>To Do</h2>
+          <span class="badge" data-count="todo">0</span>
+        </header>
+        <div class="dropzone" data-dropzone="todo" aria-label="To Do cards"></div>
+      </div>
+
+      <div class="col" data-col="doing">
+        <header>
+          <h2>Doing</h2>
+          <span class="badge" data-count="doing">0</span>
+        </header>
+        <div class="dropzone" data-dropzone="doing" aria-label="Doing cards"></div>
+      </div>
+
+      <div class="col" data-col="done">
+        <header>
+          <h2>Done</h2>
+          <span class="badge" data-count="done">0</span>
+        </header>
+        <div class="dropzone" data-dropzone="done" aria-label="Done cards"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal -->
+  <div class="backdrop" id="backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <h3 id="modalTitle">New Card</h3>
+
+      <div class="grid">
+        <div>
+          <input id="mTitle" placeholder="Title (required)" />
+          <div style="height:10px"></div>
+          <textarea id="mDesc" placeholder="Description (optional)"></textarea>
+        </div>
+        <div>
+          <select id="mCol" aria-label="Column">
+            <option value="todo">To Do</option>
+            <option value="doing">Doing</option>
+            <option value="done">Done</option>
+          </select>
+          <div style="height:10px"></div>
+          <select id="mPrio" aria-label="Priority">
+            <option value="low">Low priority</option>
+            <option value="med">Medium priority</option>
+            <option value="high">High priority</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <button id="cancelBtn" class="secondary">Cancel</button>
+        <button id="saveBtn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ======== State + Storage ========
+    const STORAGE_KEY = "vanilla-kanban:v1";
+
+    /** @type {{id:string,title:string,desc:string,col:"todo"|"doing"|"done",prio:"low"|"med"|"high",createdAt:number}[]} */
+    let cards = load() ?? seed();
+
+    const ui = {
+      search: document.getElementById("search"),
+      filterPrio: document.getElementById("filterPrio"),
+      newCardBtn: document.getElementById("newCardBtn"),
+      resetBtn: document.getElementById("resetBtn"),
+      backdrop: document.getElementById("backdrop"),
+      modalTitle: document.getElementById("modalTitle"),
+      mTitle: document.getElementById("mTitle"),
+      mDesc: document.getElementById("mDesc"),
+      mCol: document.getElementById("mCol"),
+      mPrio: document.getElementById("mPrio"),
+      cancelBtn: document.getElementById("cancelBtn"),
+      saveBtn: document.getElementById("saveBtn"),
+      zones: {
+        todo: document.querySelector('[data-dropzone="todo"]'),
+        doing: document.querySelector('[data-dropzone="doing"]'),
+        done: document.querySelector('[data-dropzone="done"]'),
+      },
+      counts: {
+        todo: document.querySelector('[data-count="todo"]'),
+        doing: document.querySelector('[data-count="doing"]'),
+        done: document.querySelector('[data-count="done"]'),
+      }
+    };
+
+    let editingId = null; 
+
+    function save() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cards));
+    }
+    function load() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+    function seed() {
+      const demo = [
+        { title: "Build portfolio homepage", desc: "Hero, projects, contact section", col: "todo", prio: "med" },
+        { title: "Add this Kanban project", desc: "Include screenshot + short writeup", col: "doing", prio: "high" },
+        { title: "Deploy to GitHub Pages", desc: "Make it public + share link", col: "done", prio: "low" },
+      ];
+      return demo.map(d => ({
+        id: crypto.randomUUID(),
+        title: d.title,
+        desc: d.desc,
+        col: d.col,
+        prio: d.prio,
+        createdAt: Date.now() - Math.floor(Math.random() * 86400000)
+      }));
+    }
+
+    // ======== Rendering ========
+    function render() {
+      const q = ui.search.value.trim().toLowerCase();
+      const prio = ui.filterPrio.value;
+
+      // clear zones
+      Object.values(ui.zones).forEach(z => z.innerHTML = "");
+
+      const visible = cards.filter(c => {
+        const matchesText =
+          !q || (c.title.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q));
+        const matchesPrio = !prio || c.prio === prio;
+        return matchesText && matchesPrio;
+      });
+
+      // counts should reflect *all* cards (not filtered), or filtered? We'll show filtered.
+      const counts = { todo: 0, doing: 0, done: 0 };
+
+      for (const c of visible) {
+        counts[c.col]++;
+        ui.zones[c.col].appendChild(cardEl(c));
+      }
+
+      ui.counts.todo.textContent = counts.todo;
+      ui.counts.doing.textContent = counts.doing;
+      ui.counts.done.textContent = counts.done;
+
+      save();
+    }
+
+    function cardEl(c) {
+      const el = document.createElement("article");
+      el.className = "card";
+      el.draggable = true;
+      el.dataset.id = c.id;
+
+      const date = new Date(c.createdAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+
+      el.innerHTML = `
+        <div class="card-top">
+          <div>
+            <p class="title">${escapeHtml(c.title)}</p>
+          </div>
+          <div class="actions">
+            <button class="icon-btn" data-action="edit" aria-label="Edit">✎</button>
+            <button class="icon-btn" data-action="delete" aria-label="Delete">🗑</button>
+          </div>
+        </div>
+        ${c.desc ? `<div style="margin-top:6px;color:var(--muted);font-size:12px;line-height:1.35;">${escapeHtml(c.desc)}</div>` : ""}
+        <div class="meta">
+          <span class="pill prio-${c.prio}">${labelPrio(c.prio)}</span>
+          <span class="pill">${date}</span>
+        </div>
+      `;
+
+      // Drag events
+      el.addEventListener("dragstart", (e) => {
+        el.style.opacity = "0.6";
+        e.dataTransfer.setData("text/plain", c.id);
+        e.dataTransfer.effectAllowed = "move";
+      });
+      el.addEventListener("dragend", () => {
+        el.style.opacity = "1";
+        document.querySelectorAll(".dropzone.over").forEach(z => z.classList.remove("over"));
+      });
+
+      return el;
+    }
+
+    function labelPrio(p) {
+      return p === "high" ? "High" : p === "med" ? "Medium" : "Low";
+    }
+
+    function escapeHtml(s) {
+      return String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    // ======== Modal ========
+    function openModal(mode, card) {
+      editingId = mode === "edit" ? card.id : null;
+      ui.modalTitle.textContent = mode === "edit" ? "Edit Card" : "New Card";
+
+      ui.mTitle.value = card?.title ?? "";
+      ui.mDesc.value  = card?.desc ?? "";
+      ui.mCol.value   = card?.col ?? "todo";
+      ui.mPrio.value  = card?.prio ?? "low";
+
+      ui.backdrop.classList.add("open");
+      ui.mTitle.focus();
+    }
+    function closeModal() {
+      ui.backdrop.classList.remove("open");
+      editingId = null;
+    }
+
+    function upsertCard() {
+      const title = ui.mTitle.value.trim();
+      const desc = ui.mDesc.value.trim();
+      const col = ui.mCol.value;
+      const prio = ui.mPrio.value;
+
+      if (!title) {
+        ui.mTitle.focus();
+        ui.mTitle.style.borderColor = "rgba(255,120,120,.85)";
+        setTimeout(() => ui.mTitle.style.borderColor = "var(--line)", 600);
+        return;
+      }
+
+      if (editingId) {
+        const idx = cards.findIndex(c => c.id === editingId);
+        if (idx !== -1) {
+          cards[idx] = { ...cards[idx], title, desc, col, prio };
+        }
+      } else {
+        cards.unshift({
+          id: crypto.randomUUID(),
+          title, desc, col, prio,
+          createdAt: Date.now()
+        });
+      }
+
+      closeModal();
+      render();
+    }
+
+    // ======== Events (Delegation + DnD zones) ========
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+
+      if (btn.id === "newCardBtn") return openModal("new");
+      if (btn.id === "resetBtn") {
+        localStorage.removeItem(STORAGE_KEY);
+        cards = seed();
+        return render();
+      }
+      if (btn.id === "cancelBtn") return closeModal();
+      if (btn.id === "saveBtn") return upsertCard();
+
+      const action = btn.dataset.action;
+      const cardNode = btn.closest(".card");
+      if (!action || !cardNode) return;
+
+      const id = cardNode.dataset.id;
+      const card = cards.find(c => c.id === id);
+      if (!card) return;
+
+      if (action === "edit") openModal("edit", card);
+      if (action === "delete") {
+        cards = cards.filter(c => c.id !== id);
+        render();
+      }
+    });
+
+    ui.search.addEventListener("input", render);
+    ui.filterPrio.addEventListener("change", render);
+
+    ui.backdrop.addEventListener("click", (e) => {
+      if (e.target === ui.backdrop) closeModal();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && ui.backdrop.classList.contains("open")) closeModal();
+      if (e.key === "Enter" && ui.backdrop.classList.contains("open") && document.activeElement !== ui.mDesc) {
+        // Enter saves unless you're typing in textarea
+        upsertCard();
+      }
+    });
+
+    // Dropzones
+    document.querySelectorAll(".dropzone").forEach(zone => {
+      zone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        zone.classList.add("over");
+        e.dataTransfer.dropEffect = "move";
+      });
+      zone.addEventListener("dragleave", () => zone.classList.remove("over"));
+      zone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        zone.classList.remove("over");
+        const id = e.dataTransfer.getData("text/plain");
+        const col = zone.dataset.dropzone;
+
+        const idx = cards.findIndex(c => c.id === id);
+        if (idx !== -1) {
+          cards[idx] = { ...cards[idx], col };
+          render();
+        }
+      });
+    });
+
+    
+    render();
+  </script>
+</body>
+</html>
